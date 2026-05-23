@@ -1,0 +1,169 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><script>
+(function(){
+  var __k="ae47b048-3af2-4b12-bb84-9463f1b67705";
+  var __a=null;
+  var __preload=null;
+  if(!__k)return;
+  var _f=window.fetch;
+  // S3 URL → file_key 추출 후 __a 매핑 lookup → assets/ 로컬 경로 치환
+  // 응답에 새 signed URL이 와도 같은 file_key면 같은 assets/ → 영구 작동
+  function patchUrls(data){
+    if(!__a)return data;
+    try{
+      var s=JSON.stringify(data);
+      // 응답 안의 모든 S3 URL을 정규식으로 찾고, file_key 추출 → 매핑 lookup
+      s=s.replace(/https:\/\/prod-files-secure\.s3\.amazonaws\.com\/[^"\s<>]+/g,function(url){
+        var m=url.match(/\.amazonaws\.com\/([^?\\]+)/);
+        if(!m)return url;
+        var key=m[1].replace(/\\u002F/g,"/");
+        return __a[key]||url;
+      });
+      return JSON.parse(s);
+    }catch(e){return data;}
+  }
+  function callMisiso(method,path,body){
+    return _f("https://misiso.com/api/notion/deploy-proxy",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({deployKey:__k,path:path,method:method,body:body})
+    }).then(function(r){
+      var status=r.status;
+      return r.json().then(function(data){return {status:status,data:patchUrls(data)};});
+    });
+  }
+  // preload pattern — 페이지 로드와 병렬로 정적 fetch 호출 미리 시작
+  var __preloadCache={};
+  if(__preload){
+    for(var i=0;i<__preload.length;i++){
+      (function(c){
+        var key=c.method+":"+c.path+":"+(c.body?JSON.stringify(c.body):"");
+        __preloadCache[key]=callMisiso(c.method,c.path,c.body);
+      })(__preload[i]);
+    }
+  }
+  window.fetch=function(url,opts){
+    var u=typeof url==="string"?url:String(url);
+    if(!u.startsWith("/api/notion/"))return _f.apply(this,arguments);
+    var path=u.slice("/api/notion".length);
+    var method=(opts&&opts.method)||"GET";
+    var body;
+    try{body=opts&&opts.body?JSON.parse(opts.body):undefined;}catch(e){body=opts&&opts.body;}
+    var ck=method+":"+path+":"+(body?JSON.stringify(body):"");
+    var promise=__preloadCache[ck];
+    if(promise){delete __preloadCache[ck];}
+    else{promise=callMisiso(method,path,body);}
+    return promise.then(function(res){
+      return new Response(JSON.stringify(res.data),{
+        status:res.status,
+        headers:{"Content-Type":"application/json"}
+      });
+    });
+  };
+})();
+</script>
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://misiso.com" crossorigin/>
+<meta property="og:title" content="포모도로"/>
+<meta property="og:description" content="포모도로"/>
+<title>포모도로</title>
+<meta name="description" content="포모도로"/>
+<meta property="og:image" content="https://hyunee2114-crypto.github.io/pomodoro/og-image-004jbaka.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:image" content="https://hyunee2114-crypto.github.io/pomodoro/og-image-004jbaka.png"/>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2032%2032'%3E%3Crect%20width%3D'32'%20height%3D'32'%20rx%3D'6'%20fill%3D'%233b82f6'%2F%3E%3Ctext%20x%3D'16'%20y%3D'22'%20text-anchor%3D'middle'%20font-size%3D'18'%20fill%3D'white'%20font-family%3D'sans-serif'%3EC%3C%2Ftext%3E%3C%2Fsvg%3E"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+:root {
+  --bg: #0f172a;
+  --card: rgba(255, 255, 255, 0.05);
+  --border: rgba(255, 255, 255, 0.1);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --focus: #ef4444;
+  --short: #22c55e;
+  --long: #6366f1;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+.wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.card {
+  width: min(420px, 100%);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 36px 28px 28px;
+  backdrop-filter: blur(16px);
+  text-align: center;
+}
+.heading { font-size: 1.3rem; font-weight: 700; margin-bottom: 24px; }
+.tabs {
+  display: flex; gap: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 12px; padding: 4px; margin-bottom: 32px;
+}
+.tab {
+  flex: 1; padding: 10px 0; border: none; border-radius: 10px;
+  background: transparent; color: var(--muted);
+  font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: all 0.25s;
+}
+.tab:not(.active):hover { color: var(--text); }
+.tab.active.tab-focus { background: var(--focus); color: #fff; }
+.tab.active.tab-shortBreak { background: var(--short); color: #fff; }
+.tab.active.tab-longBreak { background: var(--long); color: #fff; }
+.timer-area { position: relative; width: 240px; height: 240px; margin: 0 auto 32px; }
+.ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.07); stroke-width: 8; }
+.ring-fg {
+  fill: none; stroke-width: 8; stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s ease;
+}
+.ring-focus { stroke: var(--focus); }
+.ring-shortBreak { stroke: var(--short); }
+.ring-longBreak { stroke: var(--long); }
+.time-display {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 3.5rem; font-weight: 800;
+  letter-spacing: 0.04em; font-variant-numeric: tabular-nums;
+}
+.controls { display: flex; gap: 12px; justify-content: center; margin-bottom: 28px; }
+.btn {
+  padding: 14px 28px; border: none; border-radius: 14px;
+  font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: all 0.2s;
+}
+.btn-reset { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+.btn-reset:hover { background: rgba(255, 255, 255, 0.15); color: var(--text); }
+.btn-main { min-width: 130px; color: #fff; }
+.mode-focus .btn-main { background: var(--focus); }
+.mode-shortBreak .btn-main { background: var(--short); }
+.mode-longBreak .btn-main { background: var(--long); }
+.btn-main:hover { filter: brightness(1.15); }
+.btn-main.is-active { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+.sessions { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1); transition: background 0.3s;
+}
+.mode-focus .dot.filled { background: var(--focus); }
+.mode-shortBreak .dot.filled { background: var(--short); }
+.mode-longBreak .dot.filled { background: var(--long); }
+.count-label { font-size: 0.8rem; color: var(--muted); margin-left: 4px; }
+</style>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script>if(window.Babel)Babel.disableScriptTags=true;</script>
+</head><body><div id="root"></div>
+<rect width='32' height='32' rx='6' fill='%23ef4444'/><text x='16' y='22' text-anchor='middle' font-size='18' fill='white' font-family='sans-serif'>포</text></svg>"><script type="module">
+var __np_strip_imports=function(){return{visitor:{ImportDeclaration:function(path){var src=path.node.source.value;if(src.indexOf("./")===0||src.indexOf("../")===0)path.remove();},ExportDefaultDeclaration:function(path){var decl=path.node.declaration;if(decl.type==="FunctionDeclaration"||decl.type==="ClassDeclaration"){path.replaceWith(decl);}else{path.replaceWith({type:"VariableDeclaration",kind:"var",declarations:[{type:"VariableDeclarator",id:{type:"Identifier",name:"_default"},init:decl}]});}},ExportNamedDeclaration:function(path){if(path.node.declaration){path.replaceWith(path.node.declaration);}else{path.remove();}},ExportAllDeclaration:function(path){path.remove();}}};};
+var __np_dedupe_top_consts=function(){var _s={};return{visitor:{VariableDeclaration:function(p){if(p.parent.type!=="Program")return;if(p.node.kind!=="const"&&p.node.kind!=="let")return;var kept=[];for(var i=0;i<p.node.declarations.length;i++){var d=p.node.declarations[i];var n=d.id&&d.id.type==="Identifier"?d.id.name:null;if(n&&_s[n]){}else{if(n)_s[n]=true;kept.push(d);}}if(kept.length===0){p.remove();}else{p.node.declarations=kept;}}}}};
+var __np_jsx_decode=function(){function _d(v){v=v.replace(/\\u\{([0-9a-fA-F]+)\}/g,function(_,h){return String.fromCodePoint(parseInt(h,16));});v=v.replace(/\\u([0-9a-fA-F]{4})/g,function(_,h){return String.fromCharCode(parseInt(h,16));});return v;}return{visitor:{JSXText:function(p){p.node.value=_d(p.node.value);},StringLiteral:function(p){if(!p.parent||p.parent.type!=="JSXAttribute")return;p.node.value=_d(p.node.value);}}}};
+var __code="import React from 'https://esm.sh/react';\nimport ReactDOM from 'https://esm.sh/react-dom/client';\nimport { useState, useEffect, useRef } from 'https://esm.sh/react';\n\nconst MODES = {\n  focus: { label: '집중', seconds: 25 * 60 },\n  shortBreak: { label: '짧은 휴식', seconds: 5 * 60 },\n  longBreak: { label: '긴 휴식', seconds: 15 * 60 },\n};\nconst LONG_BREAK_INTERVAL = 4;\nconst RING_RADIUS = 110;\nconst CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;\n\nfunction playBeep() {\n  try {\n    const ctx = new (window.AudioContext || window.webkitAudioContext)();\n    const osc = ctx.createOscillator();\n    const gain = ctx.createGain();\n    osc.connect(gain);\n    gain.connect(ctx.destination);\n    osc.frequency.value = 880;\n    gain.gain.setValueAtTime(0.3, ctx.currentTime);\n    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);\n    osc.start(ctx.currentTime);\n    osc.stop(ctx.currentTime + 0.5);\n  } catch (e) {\n    console.warn('[Pomodoro] 알림음 재생 실패:', e.message);\n  }\n}\n\nfunction formatTime(totalSec) {\n  const m = String(Math.floor(totalSec / 60)).padStart(2, '0');\n  const s = String(totalSec % 60).padStart(2, '0');\n  return `${m}:${s}`;\n}\n\nfunction App() {\n  const [mode, setMode] = useState('focus');\n  const [left, setLeft] = useState(MODES.focus.seconds);\n  const [active, setActive] = useState(false);\n  const [count, setCount] = useState(0);\n  const ringRef = useRef(null);\n  const doneRef = useRef(false);\n\n  const total = MODES[mode].seconds;\n  const progress = (total - left) / total;\n\n  useEffect(() => {\n    if (ringRef.current) {\n      ringRef.current.style.strokeDasharray = String(CIRCUMFERENCE);\n      ringRef.current.style.strokeDashoffset = String(CIRCUMFERENCE * (1 - progress));\n    }\n  });\n\n  useEffect(() => {\n    if (!active) return;\n    const id = setInterval(() => {\n      setLeft(prev => {\n        if (prev <= 1) {\n          clearInterval(id);\n          doneRef.current = true;\n          setActive(false);\n          playBeep();\n          return 0;\n        }\n        return prev - 1;\n      });\n    }, 1000);\n    return () => clearInterval(id);\n  }, [active]);\n\n  useEffect(() => {\n    if (!doneRef.current) return;\n    doneRef.current = false;\n    if (mode === 'focus') {\n      const next = count + 1;\n      setCount(next);\n      const nextMode = next % LONG_BREAK_INTERVAL === 0 ? 'longBreak' : 'shortBreak';\n      setMode(nextMode);\n      setLeft(MODES[nextMode].seconds);\n    } else {\n      setMode('focus');\n      setLeft(MODES.focus.seconds);\n    }\n  }, [active, mode, count]);\n\n  const switchTo = (m) => {\n    setActive(false);\n    setMode(m);\n    setLeft(MODES[m].seconds);\n  };\n\n  const handleReset = () => {\n    setActive(false);\n    setLeft(MODES[mode].seconds);\n  };\n\n  const handleToggle = () => setActive(prev => !prev);\n\n  const filledDots = mode === 'longBreak' && count > 0 && count % LONG_BREAK_INTERVAL === 0\n    ? LONG_BREAK_INTERVAL\n    : count % LONG_BREAK_INTERVAL;\n\n  return (\n    <div className=\"wrap\">\n      <div className={`card mode-${mode}`}>\n        <h1 className=\"heading\">🍅 포모도로 타이머</h1>\n        <div className=\"tabs\">\n          {Object.entries(MODES).map(([key, val]) => (\n            <button\n              key={key}\n              className={`tab ${mode === key ? 'active' : ''} tab-${key}`}\n              onClick={() => switchTo(key)}\n            >\n              {val.label}\n            </button>\n          ))}\n        </div>\n        <div className=\"timer-area\">\n          <svg className=\"ring\" viewBox=\"0 0 240 240\">\n            <circle className=\"ring-bg\" cx=\"120\" cy=\"120\" r={RING_RADIUS} />\n            <circle\n              ref={ringRef}\n              className={`ring-fg ring-${mode}`}\n              cx=\"120\"\n              cy=\"120\"\n              r={RING_RADIUS}\n            />\n          </svg>\n          <div className=\"time-display\">{formatTime(left)}</div>\n        </div>\n        <div className=\"controls\">\n          <button className=\"btn btn-reset\" onClick={handleReset}>리셋</button>\n          <button\n            className={`btn btn-main ${active ? 'is-active' : ''}`}\n            onClick={handleToggle}\n          >\n            {active ? '일시정지' : '시작'}\n          </button>\n        </div>\n        <div className=\"sessions\">\n          {Array.from({ length: LONG_BREAK_INTERVAL }, (_, i) => (\n            <span key={`session-${i}`} className={`dot ${i < filledDots ? 'filled' : ''}`} />\n          ))}\n          <span className=\"count-label\">{count}회 완료</span>\n        </div>\n      </div>\n    </div>\n  );\n}\n\nReactDOM.createRoot(document.getElementById('root')).render(<App />);";
+try{var __result=Babel.transform(__code,{filename:"app.tsx",presets:["react","typescript"],plugins:[__np_strip_imports,__np_dedupe_top_consts,__np_jsx_decode],generatorOpts:{jsescOption:{minimal:true}},sourceType:"module"});try{var __s=document.createElement("script");__s.type="module";__s.textContent=__result.code;document.head.appendChild(__s);}catch(runErr){console.error("[user code runtime] "+(runErr.message||runErr)+"\n"+(runErr.stack||""));}}catch(transErr){var lm=(transErr.message||"").match(/\((\d+):(\d+)\)/);var ln=lm?parseInt(lm[1],10):0;var cx="";if(ln>0){var ls=__code.split("\n");var s=Math.max(0,ln-3),e=Math.min(ls.length,ln+2);cx="\n--- 사용자 코드 주변 ---\n"+ls.slice(s,e).map(function(l,i){return (s+i+1)+": "+l;}).join("\n");}console.error("[Babel transform 실패] "+(transErr.message||transErr)+cx);}
+</script>
+</body></html>
